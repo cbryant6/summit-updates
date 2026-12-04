@@ -1,1 +1,35 @@
-<!doctype html><html><body><h1>Summit Updates</h1></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Summit Updates</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="layout-wide">
+  <header class="topbar">
+    <div class="page-width topbar__inner">
+      <p class="brand">Summit Updates</p>
+      <div class="view-as">
+        <label for="view-as">Demo: view as</label>
+        <select id="view-as"></select>
+      </div>
+    </div>
+  </header>
+
+  <main id="screen" class="page-width screen"></main>
+
+  <footer class="demo" aria-labelledby="demo-title">
+    <div class="page-width demo__inner">
+      <h2 id="demo-title" class="demo__title">Demo controls</h2>
+      <div class="demo__row">
+        <button type="button" id="reset-demo" class="button button--secondary">Reset demo data</button>
+        <p id="demo-notice" class="demo__notice" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

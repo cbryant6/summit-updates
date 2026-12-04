@@ -1,0 +1,206 @@
+/* Summit Updates styles. Phone first; wider screens get a centered column. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --ink: #1c1f24;
+  --ink-muted: #4f5761;
+  --page: #f4f5f7;
+  --surface: #ffffff;
+  --line: #d5d9df;
+  --brand: #1f3a5f;
+  --brand-ink: #ffffff;
+  --focus: #1a5fb4;
+  --column: 720px;
+}
+
+/* Associates see a phone-width column; managers a wider one. */
+body.layout-phone {
+  --column: 390px;
+}
+
+body.layout-wide {
+  --column: 720px;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.page-width {
+  width: 100%;
+  max-width: var(--column);
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ----- Top bar ----- */
+
+.topbar {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+.topbar__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.topbar :focus-visible {
+  outline-color: #ffd166;
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.view-as {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.view-as label {
+  font-size: 0.875rem;
+}
+
+.view-as select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+@media (min-width: 760px) {
+  body.layout-wide .view-as {
+    flex: 0 1 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  body.layout-wide .view-as select {
+    width: auto;
+  }
+}
+
+/* ----- Main screen ----- */
+
+.screen {
+  flex: 1;
+  padding-top: 24px;
+  padding-bottom: 32px;
+  overflow-wrap: anywhere;
+}
+
+.placeholder {
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.placeholder__name {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.placeholder__meta {
+  margin: 4px 0 0;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.placeholder__note {
+  margin: 16px 0 0;
+}
+
+/* ----- Buttons ----- */
+
+.button {
+  min-height: 44px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.button--secondary {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid #6b737d;
+}
+
+.button--secondary:hover {
+  background: var(--page);
+}
+
+/* ----- Demo controls: set apart from the product ----- */
+
+.demo {
+  color: #2f353c;
+  background: #e9ecf0;
+  border-top: 2px dashed #8a929c;
+}
+
+.demo__inner {
+  padding-top: 16px;
+  padding-bottom: 20px;
+}
+
+.demo__title {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.demo__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.demo__notice {
+  margin: 0;
+  font-weight: 600;
+}
