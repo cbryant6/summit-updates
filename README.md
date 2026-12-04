@@ -49,3 +49,5 @@ Confirm-by dates, a reminder at the start of a shift, and questions on posts.
 ## How it was built
 
 The decisions, CLAUDE.md, ASSUMPTIONS.md, the repo and GitHub Pages were prepared before the 3-hour build; then each story was built with Claude Code, tested by hand and committed separately.
+
+The build itself took about 2 hours 25 minutes, from 6:50 to 9:15 PM PT on Dec 3.
