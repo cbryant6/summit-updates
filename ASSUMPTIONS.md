@@ -23,4 +23,9 @@ Add a line each time a decision changes, with the time.
 
 | Time | What changed | Why |
 | --- | --- | --- |
-| | | |
+| Thu, Dec 3, 7:06 PM | The demo opens as Rachel Torres the first time. | Store managers are the main user (assumption 1). |
+| Thu, Dec 3, 7:06 PM | "Reset demo data" restores the data but keeps the person you're viewing as. | A presenter isn't moved to another view mid-demo. |
+| Thu, Dec 3, 7:06 PM | Seed posts are dated a set number of days back at a morning time, such as 7:45 AM, and confirmations come a few hours later. | Times read like real shifts, not whatever time the data happened to be seeded, such as 11:47 PM. |
+| Thu, Dec 3, 7:06 PM | After a reset, a short "Demo data restored." line shows for a few seconds. | Nothing else on screen showed that the reset had worked. |
+| Thu, Dec 3, 7:22 PM | The feed shows a line with the person's name and store at the top, such as "Alex Rivera · Downtown". | Without it nothing on screen says which store's feed you're seeing, which makes "other stores never appear" hard to follow in a demo. |
+| Thu, Dec 3, 7:22 PM | For 0.6 seconds after a "Got it", other "Got it" taps are ignored. | The next must-read slides into the same spot, so a fast double tap could confirm a post the person never read. |
