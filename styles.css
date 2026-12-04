@@ -17,9 +17,10 @@
   --focus: #1a5fb4;
   --error: #a4161a;
   --column: 720px;
+  --frame: 720px; /* Top bar and demo controls: the same for every persona. */
 }
 
-/* Associates see a phone-width column; managers a wider one. */
+/* The main screen: associates see a phone-width column; managers a wider one. */
 body.layout-phone {
   --column: 390px;
 }
@@ -31,6 +32,9 @@ body.layout-wide {
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Keep room for the scrollbar on short pages too, so centered content
+     doesn't slide sideways between a long screen and a short one. */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -52,6 +56,11 @@ body {
   margin-right: auto;
   padding-left: 16px;
   padding-right: 16px;
+}
+
+.topbar .page-width,
+.demo .page-width {
+  max-width: var(--frame);
 }
 
 :focus-visible {
@@ -109,15 +118,16 @@ body {
   border-radius: 8px;
 }
 
+/* Wider screens: one row for every persona. */
 @media (min-width: 760px) {
-  body.layout-wide .view-as {
+  .view-as {
     flex: 0 1 auto;
     flex-direction: row;
     align-items: center;
     gap: 8px;
   }
 
-  body.layout-wide .view-as select {
+  .view-as select {
     width: auto;
   }
 }
@@ -303,9 +313,17 @@ textarea.field__input {
   margin-top: 24px;
 }
 
+/* Full width on a phone, like "Got it"; its own size on wider screens. */
 .post-form__submit {
+  width: 100%;
   min-height: 48px;
   padding: 12px 24px;
+}
+
+@media (min-width: 760px) {
+  .post-form__submit {
+    width: auto;
+  }
 }
 
 /* ----- Manager tabs ----- */

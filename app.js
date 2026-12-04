@@ -637,18 +637,21 @@
     title.id = 'detail-title';
     title.tabIndex = -1;
 
+    // With a store picked in the filter, the count, the bar and both lists are
+    // for that store only: "2 of 3 confirmed at Northgate". Otherwise the whole post.
     const storeIds = visibleStoreIds(person, post);
-    const tally = tallyFor(post, storeIds);
+    const filtered = storeIds.length > 1 && storeIds.includes(view.store);
+    const shownIds = filtered ? [view.store] : storeIds;
+    const shown = tallyFor(post, shownIds);
     container.append(
       back,
       title,
       el('p', 'detail__stores', storesLabel(postStoreIds(post))),
-      el('p', 'detail__count', countText(post, storeIds, tally)),
-      progressBar(tally)
+      el('p', 'detail__count', countText(post, shownIds, shown)),
+      progressBar(shown)
     );
 
     // Store filter, only when the manager can see more than one of the post's stores.
-    let shownIds = storeIds;
     if (storeIds.length > 1) {
       const field = el('div', 'field detail__filter');
       const label = el('label', 'field__label', 'Store');
@@ -663,10 +666,7 @@
         option.value = id;
         select.appendChild(option);
       });
-      if (storeIds.includes(view.store)) {
-        select.value = view.store;
-        shownIds = [view.store];
-      }
+      if (filtered) select.value = view.store;
       select.addEventListener('change', () => {
         view = { ...view, store: select.value };
         showManagerView();
@@ -677,7 +677,6 @@
       container.appendChild(field);
     }
 
-    const shown = tallyFor(post, shownIds);
     const storeOrder = (p) => state.stores.findIndex((store) => store.id === p.storeId);
     const confirmedAt = (p) => Date.parse(shown.confirmed.get(p.id).confirmedAt) || 0;
     const notConfirmed = shown.people.filter((p) => !shown.confirmed.has(p.id))
