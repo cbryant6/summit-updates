@@ -1,4 +1,4 @@
-/* Summit Updates: app shell, feed and "Post an update".
+/* Summit Updates: app shell, feed, "Post an update" and "Who's seen it".
    Loads saved data (or the seed data), draws the "Demo: view as" switcher,
    the chosen person's screen and the demo controls. */
 (() => {
@@ -13,6 +13,10 @@
   // After a post, ignore "Post update" for this long, so the second click of a
   // double click doesn't show "Add a title." on the freshly cleared form.
   const POST_COOLDOWN_MS = 1000;
+  // After "Who's seen it" appears, ignore taps that would open a post for this
+  // long. After "Post update" or "Back" the list lands under the finger, so the
+  // second tap of a double tap could open whichever post is there.
+  const OPEN_COOLDOWN_MS = 600;
   const TITLE_MAX = 80;
   const BODY_MAX = 600;
 
@@ -28,6 +32,16 @@
   let state;
   let noticeTimer = null;
   let lastConfirmAt = 0;
+  let listShownAt = 0;
+
+  // Which manager screen is showing. Not saved: a refresh or a persona switch
+  // starts again on "Who's seen it".
+  let view = freshView();
+  let managerUi = null;
+
+  function freshView() {
+    return { tab: 'seen', postId: null, store: '', posted: '' };
+  }
 
   // ----- Data -----
 
@@ -148,6 +162,54 @@
     return isToday ? formatTime(date) : formatDate(date) + ', ' + formatTime(date);
   }
 
+  // ----- Stores and counts -----
+
+  function storeName(id) {
+    const store = findById(state.stores, id);
+    return store ? store.name : '';
+  }
+
+  // "Downtown", "Downtown and Northgate", "Downtown, Northgate and Eastside"
+  function joinNames(names) {
+    if (names.length <= 1) return names.join('');
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+
+  // "All stores", or the store names in store order.
+  function storesLabel(storeIds) {
+    const names = state.stores.filter((store) => storeIds.includes(store.id)).map((store) => store.name);
+    if (names.length > 1 && names.length === state.stores.length) return 'All stores';
+    return joinNames(names);
+  }
+
+  function postStoreIds(post) {
+    return state.stores.map((store) => store.id).filter((id) => isForStore(post, id));
+  }
+
+  // The post's stores this manager can see: all of them for Michael, only
+  // their own store for a store manager.
+  function visibleStoreIds(person, post) {
+    return postStoreIds(post).filter((id) => person.role === 'ops_manager' || id === person.storeId);
+  }
+
+  // Who should confirm (every associate in these stores, right now) and who has.
+  function tallyFor(post, storeIds) {
+    const people = state.people.filter((p) => p.role === 'associate' && storeIds.includes(p.storeId));
+    const confirmed = new Map();
+    people.forEach((p) => {
+      const confirmation = findConfirmation(post.id, p.id);
+      if (confirmation) confirmed.set(p.id, confirmation);
+    });
+    return { people, confirmed, total: people.length, done: confirmed.size };
+  }
+
+  // "2 of 6 confirmed". If the manager sees only some of the post's stores,
+  // say which: "4 of 6 confirmed at Downtown".
+  function countText(post, storeIds, tally) {
+    const text = tally.done + ' of ' + tally.total + ' confirmed';
+    return storeIds.length < postStoreIds(post).length ? text + ' at ' + storesLabel(storeIds) : text;
+  }
+
   // ----- Actions -----
 
   function confirmPost(postId) {
@@ -264,16 +326,9 @@
     };
   }
 
-  // "Downtown", "Downtown and Northgate", "Downtown, Northgate and Eastside"
-  function joinNames(names) {
-    if (names.length <= 1) return names.join('');
-    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
-  }
-
   function postedMessage(storeIds) {
-    const names = state.stores.filter((store) => storeIds.includes(store.id)).map((store) => store.name);
-    if (names.length > 1 && names.length === state.stores.length) return 'Posted to all stores.';
-    return 'Posted to ' + joinNames(names) + '.';
+    const label = storesLabel(storeIds);
+    return 'Posted to ' + (label === 'All stores' ? 'all stores' : label) + '.';
   }
 
   function newPostId(now) {
@@ -283,8 +338,9 @@
     return id;
   }
 
-  function renderPostForm(person, screen) {
-    screen.appendChild(el('h1', 'screen__title', 'Post an update'));
+  // onPosted(storeIds) runs after a post is saved and the form is cleared.
+  function renderPostForm(person, container, onPosted) {
+    container.appendChild(el('h1', 'screen__title', 'Post an update'));
 
     const form = el('form', 'post-form');
     form.noValidate = true; // Our own inline messages, not the browser's bubbles.
@@ -305,18 +361,15 @@
     const actions = el('div', 'post-form__actions');
     const submit = el('button', 'button button--primary post-form__submit', 'Post update');
     submit.type = 'submit';
-    const posted = el('p', 'post-form__posted');
-    posted.setAttribute('role', 'status');
-    actions.append(submit, posted);
+    actions.appendChild(submit);
 
     form.append(title.wrapper, message.wrapper, stores.wrapper, mustReadField, actions);
-    screen.appendChild(form);
+    container.appendChild(form);
 
     let lastPostAt = 0; // Per form, so a fresh form never waits.
 
-    // Starting the next post clears "Posted to …"; fixing a field clears its message.
+    // Fixing a field clears its message.
     const onEdit = () => {
-      posted.textContent = '';
       if (title.control.value.trim()) setError(title, '');
       if (message.control.value.trim()) setError(message, '');
       if (stores.field && stores.selected().length) setError(stores.field, '');
@@ -341,7 +394,6 @@
           : !storeIds.length ? stores.field.focusTarget
             : null;
       if (firstProblem) {
-        posted.textContent = '';
         firstProblem.focus();
         return;
       }
@@ -360,8 +412,7 @@
       save();
 
       form.reset();
-      posted.textContent = postedMessage(storeIds);
-      posted.scrollIntoView({ block: 'nearest' });
+      onPosted(storeIds);
     });
   }
 
@@ -421,6 +472,269 @@
     }
   }
 
+  // ----- Who's seen it (managers) -----
+
+  // Decorative: the "X of Y confirmed" text next to it says the same thing.
+  function progressBar(tally) {
+    const bar = el('span', 'bar');
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = el('span', 'bar__fill');
+    fill.style.width = (tally.total ? Math.round((tally.done / tally.total) * 100) : 0) + '%';
+    bar.appendChild(fill);
+    return bar;
+  }
+
+  function mustReadRow(person, post) {
+    const storeIds = visibleStoreIds(person, post);
+    const tally = tallyFor(post, storeIds);
+    const row = el('button', 'seen-row');
+    row.type = 'button';
+    row.dataset.postId = post.id;
+    row.append(
+      el('span', 'seen-row__title', post.title),
+      el('span', 'seen-row__stores', storesLabel(postStoreIds(post))),
+      el('span', 'seen-row__count', countText(post, storeIds, tally)),
+      progressBar(tally)
+    );
+    row.addEventListener('click', () => openPost(post.id));
+    return row;
+  }
+
+  function fyiRow(post) {
+    const row = el('div', 'seen-row seen-row--fyi');
+    row.append(
+      el('span', 'tag tag--fyi', 'FYI'),
+      el('span', 'seen-row__title', post.title),
+      el('span', 'seen-row__stores', storesLabel(postStoreIds(post)))
+    );
+    return row;
+  }
+
+  function renderSeenList(person, container) {
+    container.appendChild(el('h1', 'screen__title', "Who's seen it"));
+
+    if (view.posted) {
+      const line = el('p', 'seen__posted', view.posted);
+      line.id = 'posted-line';
+      line.tabIndex = -1;
+      container.appendChild(line);
+    }
+
+    const posts = state.posts.filter((post) => visibleStoreIds(person, post).length > 0).sort(newestFirst);
+    if (posts.length === 0) {
+      container.appendChild(el('p', 'seen__empty', 'No updates yet. Post your first one.'));
+    } else {
+      const list = el('ul', 'seen-list');
+      posts.forEach((post) => {
+        const item = el('li');
+        item.appendChild(post.mustRead ? mustReadRow(person, post) : fyiRow(post));
+        list.appendChild(item);
+      });
+      container.appendChild(list);
+    }
+    listShownAt = Date.now();
+  }
+
+  function openPost(postId) {
+    if (Date.now() - listShownAt < OPEN_COOLDOWN_MS) return;
+    view = { ...view, postId, store: '', posted: '' };
+    showManagerView();
+    window.scrollTo(0, 0);
+    const title = document.getElementById('detail-title');
+    if (title) title.focus({ preventScroll: true });
+  }
+
+  function personList(people, detail) {
+    const list = el('ul', 'people__list');
+    people.forEach((p) => {
+      const item = el('li', 'people__item');
+      item.append(el('span', 'people__name', p.name), el('span', 'people__detail', detail(p)));
+      list.appendChild(item);
+    });
+    return list;
+  }
+
+  // Copies the names one per line. If the browser won't, shows them in a box
+  // with the text already selected.
+  function copyNames(names, status, box) {
+    const text = names.join('\n');
+    const showBox = () => {
+      status.textContent = '';
+      box.textContent = '';
+      const label = el('label', 'field__label', 'Names to copy');
+      label.htmlFor = 'names-to-copy';
+      const area = el('textarea', 'field__input copy-box__text');
+      area.id = 'names-to-copy';
+      area.readOnly = true;
+      area.rows = Math.min(names.length, 10);
+      area.value = text;
+      box.append(label, area);
+      box.hidden = false;
+      area.focus();
+      area.select();
+    };
+
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+      showBox();
+      return;
+    }
+    navigator.clipboard.writeText(text).then(() => {
+      box.hidden = true;
+      status.textContent = 'Copied ' + names.length + (names.length === 1 ? ' name' : ' names');
+    }, showBox);
+  }
+
+  function renderPostDetail(person, post, container) {
+    const back = el('button', 'button button--secondary detail__back', 'Back');
+    back.type = 'button';
+    back.addEventListener('click', () => {
+      view = { ...view, postId: null, store: '' };
+      showManagerView();
+      const row = [...managerUi.seenArea.querySelectorAll('button.seen-row')]
+        .find((button) => button.dataset.postId === post.id);
+      if (row) row.focus();
+    });
+
+    const title = el('h1', 'screen__title detail__title', post.title);
+    title.id = 'detail-title';
+    title.tabIndex = -1;
+
+    const storeIds = visibleStoreIds(person, post);
+    const tally = tallyFor(post, storeIds);
+    container.append(
+      back,
+      title,
+      el('p', 'detail__stores', storesLabel(postStoreIds(post))),
+      el('p', 'detail__count', countText(post, storeIds, tally)),
+      progressBar(tally)
+    );
+
+    // Store filter, only when the manager can see more than one of the post's stores.
+    let shownIds = storeIds;
+    if (storeIds.length > 1) {
+      const field = el('div', 'field detail__filter');
+      const label = el('label', 'field__label', 'Store');
+      label.htmlFor = 'store-filter';
+      const select = el('select', 'field__input');
+      select.id = 'store-filter';
+      const every = el('option', '', storesLabel(storeIds));
+      every.value = '';
+      select.appendChild(every);
+      storeIds.forEach((id) => {
+        const option = el('option', '', storeName(id));
+        option.value = id;
+        select.appendChild(option);
+      });
+      if (storeIds.includes(view.store)) {
+        select.value = view.store;
+        shownIds = [view.store];
+      }
+      select.addEventListener('change', () => {
+        view = { ...view, store: select.value };
+        showManagerView();
+        const again = document.getElementById('store-filter');
+        if (again) again.focus();
+      });
+      field.append(label, select);
+      container.appendChild(field);
+    }
+
+    const shown = tallyFor(post, shownIds);
+    const storeOrder = (p) => state.stores.findIndex((store) => store.id === p.storeId);
+    const confirmedAt = (p) => Date.parse(shown.confirmed.get(p.id).confirmedAt) || 0;
+    const notConfirmed = shown.people.filter((p) => !shown.confirmed.has(p.id))
+      .sort((a, b) => storeOrder(a) - storeOrder(b) || a.name.localeCompare(b.name));
+    const confirmed = shown.people.filter((p) => shown.confirmed.has(p.id))
+      .sort((a, b) => confirmedAt(b) - confirmedAt(a));
+
+    // Not confirmed
+    const waiting = el('section', 'people');
+    const waitingHead = el('div', 'people__head');
+    waitingHead.appendChild(el('h2', 'people__title', 'Not confirmed (' + notConfirmed.length + ')'));
+    waiting.appendChild(waitingHead);
+    if (notConfirmed.length === 0) {
+      waiting.appendChild(el('p', 'people__empty', "Everyone's confirmed."));
+    } else {
+      const copy = el('button', 'button button--secondary', 'Copy names');
+      copy.type = 'button';
+      waitingHead.appendChild(copy);
+      const status = el('p', 'people__copied');
+      status.setAttribute('role', 'status');
+      const box = el('div', 'copy-box');
+      box.hidden = true;
+      copy.addEventListener('click', () => copyNames(notConfirmed.map((p) => p.name), status, box));
+      waiting.append(status, box, personList(notConfirmed, (p) => storeName(p.storeId)));
+    }
+
+    // Confirmed
+    const done = el('section', 'people');
+    const doneHead = el('div', 'people__head');
+    doneHead.appendChild(el('h2', 'people__title', 'Confirmed (' + confirmed.length + ')'));
+    done.appendChild(doneHead);
+    if (confirmed.length === 0) {
+      done.appendChild(el('p', 'people__empty', 'No one yet.'));
+    } else {
+      done.appendChild(personList(confirmed, (p) => formatWhen(shown.confirmed.get(p.id).confirmedAt)));
+    }
+
+    container.append(waiting, done);
+  }
+
+  // ----- Manager screens: tabs, "Post an update" and "Who's seen it" -----
+
+  // The form is built once per persona and only hidden on the other tab, so a
+  // half-written post survives switching tabs.
+  function renderManager(person, screen) {
+    const nav = el('nav', 'tabs');
+    nav.setAttribute('aria-label', 'Manager screens');
+    const tabs = {
+      seen: el('button', 'tabs__button', "Who's seen it"),
+      post: el('button', 'tabs__button', 'Post an update')
+    };
+    Object.keys(tabs).forEach((name) => {
+      tabs[name].type = 'button';
+      tabs[name].addEventListener('click', () => {
+        view = { ...freshView(), tab: name };
+        showManagerView();
+      });
+      nav.appendChild(tabs[name]);
+    });
+
+    const postArea = el('div', 'manager__post');
+    renderPostForm(person, postArea, (storeIds) => {
+      view = { ...freshView(), posted: postedMessage(storeIds) };
+      showManagerView();
+      window.scrollTo(0, 0);
+      const line = document.getElementById('posted-line');
+      if (line) line.focus({ preventScroll: true });
+    });
+    const seenArea = el('div', 'manager__seen');
+
+    screen.append(nav, postArea, seenArea);
+    managerUi = { person, tabs, postArea, seenArea };
+    showManagerView();
+  }
+
+  function showManagerView() {
+    const { person, tabs, postArea, seenArea } = managerUi;
+    Object.keys(tabs).forEach((name) => {
+      if (view.tab === name) tabs[name].setAttribute('aria-current', 'page');
+      else tabs[name].removeAttribute('aria-current');
+    });
+    postArea.hidden = view.tab !== 'post';
+    seenArea.hidden = view.tab !== 'seen';
+    seenArea.textContent = '';
+    if (view.tab !== 'seen') return;
+
+    const post = view.postId ? findById(state.posts, view.postId) : null;
+    if (post && post.mustRead && visibleStoreIds(person, post).length > 0) {
+      renderPostDetail(person, post, seenArea);
+    } else {
+      view.postId = null;
+      renderSeenList(person, seenArea);
+    }
+  }
+
   function renderScreen() {
     const person = findById(state.people, state.personId);
     const isManager = person.role !== 'associate';
@@ -431,8 +745,9 @@
 
     const screen = document.getElementById('screen');
     screen.textContent = '';
+    managerUi = null;
     if (isManager) {
-      renderPostForm(person, screen);
+      renderManager(person, screen);
     } else {
       renderFeed(person, screen);
     }
@@ -460,12 +775,14 @@
     const personId = event.target.value;
     if (!isPersona(state, personId)) return;
     state.personId = personId;
+    view = freshView(); // Each persona starts on "Who's seen it" with an empty form.
     save();
     renderScreen();
   });
 
   document.getElementById('reset-demo').addEventListener('click', () => {
     state = freshState(state.personId);
+    view = { ...view, posted: '' };
     save();
     render();
     showNotice('Demo data restored.');
