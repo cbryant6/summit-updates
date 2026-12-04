@@ -5,6 +5,9 @@
   'use strict';
 
   const STORAGE_KEY = 'summit-updates';
+  // This tab's persona, in sessionStorage: kept per tab and through a refresh.
+  // An agreed exception to "one localStorage key", which every tab shares.
+  const TAB_PERSONA_KEY = 'summit-updates-persona';
   const DATA_VERSION = 1;
   const NOTICE_MS = 4000;
   // After a "Got it", ignore other "Got it" taps for this long. The next card
@@ -30,6 +33,9 @@
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   let state;
+  // Who this tab is viewing as. state.personId is only the last persona chosen
+  // in any tab, which is where a newly opened tab starts.
+  let tabPersonId;
   let noticeTimer = null;
   let lastConfirmAt = 0;
   let listShownAt = 0;
@@ -79,15 +85,20 @@
     return SummitSeed.personaIds.includes(personId) && Boolean(findById(data.people, personId));
   }
 
+  // The saved data if it can be read and looks right, otherwise null.
+  function readSaved() {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
+      return looksValid(saved) ? saved : null;
+    } catch (e) {
+      return null; // Storage is blocked or the saved copy is unreadable.
+    }
+  }
+
   // Saved data if it can be read, otherwise a fresh copy of the seed data.
   function loadState() {
-    let saved = null;
-    try {
-      saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY));
-    } catch (e) {
-      saved = null; // Storage is blocked or the saved copy is unreadable.
-    }
-    if (!looksValid(saved)) {
+    const saved = readSaved();
+    if (!saved) {
       return freshState(SummitSeed.defaultPersonaId);
     }
     if (!isPersona(saved, saved.personId)) {
@@ -101,6 +112,31 @@
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
       // Saving isn't possible here (blocked or full). Keep working from memory.
+    }
+  }
+
+  // Before every change: take the latest saved data, in case another tab has
+  // saved since. If it can't be read, keep working from what's in memory.
+  function syncFromStorage() {
+    const latest = readSaved();
+    if (!latest || !isPersona(latest, tabPersonId)) return false;
+    state = latest;
+    return true;
+  }
+
+  function readTabPersona() {
+    try {
+      return window.sessionStorage.getItem(TAB_PERSONA_KEY);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function saveTabPersona(personId) {
+    try {
+      window.sessionStorage.setItem(TAB_PERSONA_KEY, personId);
+    } catch (e) {
+      // Not available here: the persona is kept in memory for this tab.
     }
   }
 
@@ -216,7 +252,8 @@
     const now = Date.now();
     if (now - lastConfirmAt < CONFIRM_COOLDOWN_MS) return;
 
-    const person = findById(state.people, state.personId);
+    syncFromStorage(); // So "already confirmed" also counts other tabs.
+    const person = findById(state.people, tabPersonId);
     const post = findById(state.posts, postId);
     if (!person || !post || !post.mustRead || !isForStore(post, person.storeId)) return;
     if (findConfirmation(postId, person.id)) return; // Already confirmed: record it once.
@@ -243,7 +280,7 @@
       option.value = id;
       select.appendChild(option);
     });
-    select.value = state.personId;
+    select.value = tabPersonId;
   }
 
   // ----- Post an update (managers) -----
@@ -400,6 +437,7 @@
 
       const now = Date.now();
       lastPostAt = now;
+      syncFromStorage();
       state.posts.push({
         id: newPostId(now),
         title: titleText,
@@ -736,7 +774,7 @@
   }
 
   function renderScreen() {
-    const person = findById(state.people, state.personId);
+    const person = findById(state.people, tabPersonId);
     const isManager = person.role !== 'associate';
 
     // Associates get a phone-width column; managers get a wider one.
@@ -775,6 +813,7 @@
   }
 
   function addNewHire() {
+    syncFromStorage(); // So two tabs never pick the same name.
     const name = nextHireName();
     const storeId = SummitSeed.newHires.storeId;
     state.people.push({
@@ -800,20 +839,26 @@
   // ----- Start -----
 
   state = loadState();
+  const tabChoice = readTabPersona();
+  tabPersonId = isPersona(state, tabChoice) ? tabChoice : state.personId;
+  saveTabPersona(tabPersonId);
   save();
   render();
 
   document.getElementById('view-as').addEventListener('change', (event) => {
     const personId = event.target.value;
     if (!isPersona(state, personId)) return;
-    state.personId = personId;
-    view = freshView(); // Each persona starts on "Who's seen it" with an empty form.
+    tabPersonId = personId;
+    saveTabPersona(personId);
+    syncFromStorage();
+    state.personId = personId; // Remembered as the starting persona for a new tab.
     save();
+    view = freshView(); // Each persona starts on "Who's seen it" with an empty form.
     renderScreen();
   });
 
   document.getElementById('reset-demo').addEventListener('click', () => {
-    state = freshState(state.personId);
+    state = freshState(tabPersonId);
     view = { ...view, posted: '' };
     save();
     render();
@@ -821,4 +866,14 @@
   });
 
   document.getElementById('add-hire').addEventListener('click', addNewHire);
+
+  // Another tab saved: take its data and redraw. A manager's form (and any
+  // half-written post) is left alone; only "Who's seen it" redraws. Nothing is
+  // saved here, so tabs don't set each other off.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key !== STORAGE_KEY) return;
+    if (!syncFromStorage()) return;
+    if (managerUi) showManagerView();
+    else renderScreen();
+  });
 })();
