@@ -1,4 +1,4 @@
-/* Summit Updates: app shell and feed.
+/* Summit Updates: app shell, feed and "Post an update".
    Loads saved data (or the seed data), draws the "Demo: view as" switcher,
    the chosen person's screen and the demo controls. */
 (() => {
@@ -10,6 +10,11 @@
   // After a "Got it", ignore other "Got it" taps for this long. The next card
   // slides into the same spot, so a fast double tap could confirm it unread.
   const CONFIRM_COOLDOWN_MS = 600;
+  // After a post, ignore "Post update" for this long, so the second click of a
+  // double click doesn't show "Add a title." on the freshly cleared form.
+  const POST_COOLDOWN_MS = 1000;
+  const TITLE_MAX = 80;
+  const BODY_MAX = 600;
 
   const ROLE_LABELS = {
     associate: 'Sales Associate',
@@ -179,14 +184,185 @@
     select.value = state.personId;
   }
 
-  // Managers: "Post an update" and "Who's seen it" come in later stories.
-  function renderPlaceholder(person, screen) {
-    const card = el('section', 'placeholder');
-    card.appendChild(el('h1', 'placeholder__name', person.name));
-    card.appendChild(el('p', 'placeholder__meta',
-      [roleLabel(person), storeLabel(person)].filter(Boolean).join(' · ')));
-    card.appendChild(el('p', 'placeholder__note', "Post an update and Who's seen it will show here."));
-    screen.appendChild(card);
+  // ----- Post an update (managers) -----
+
+  // Shows or clears a field's inline message and keeps screen readers in step.
+  function setError(field, message) {
+    field.error.textContent = message;
+    field.error.hidden = !message;
+    const ids = [field.describedBy, message ? field.error.id : ''].filter(Boolean).join(' ');
+    if (ids) field.control.setAttribute('aria-describedby', ids);
+    else field.control.removeAttribute('aria-describedby');
+    if (field.control.tagName === 'FIELDSET') return; // Groups don't take aria-invalid.
+    if (message) field.control.setAttribute('aria-invalid', 'true');
+    else field.control.removeAttribute('aria-invalid');
+  }
+
+  function textField(id, labelText, max, multiline) {
+    const wrapper = el('div', 'field');
+    const label = el('label', 'field__label', labelText);
+    label.htmlFor = id;
+    const hint = el('p', 'field__hint', 'Up to ' + max + ' characters');
+    hint.id = id + '-hint';
+    const control = el(multiline ? 'textarea' : 'input', 'field__input');
+    control.id = id;
+    if (multiline) control.rows = 6;
+    else control.type = 'text';
+    control.maxLength = max;
+    control.required = true;
+    control.autocomplete = 'off';
+    const error = el('p', 'field__error');
+    error.id = id + '-error';
+    wrapper.append(label, hint, control, error);
+
+    const field = { wrapper, control, error, describedBy: hint.id };
+    setError(field, '');
+    return field;
+  }
+
+  function checkRow(text, value) {
+    const label = el('label', 'check');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = value;
+    label.append(input, el('span', '', text));
+    return { label, input };
+  }
+
+  // Rachel: her store as fixed text. Michael: "All stores" plus one box per store.
+  function storeChoice(person) {
+    if (person.role !== 'ops_manager') {
+      const wrapper = el('div', 'field');
+      wrapper.append(el('p', 'field__label', 'Stores'), el('p', 'field__fixed', storeLabel(person)));
+      return { wrapper, field: null, selected: () => [person.storeId] };
+    }
+
+    const fieldset = el('fieldset', 'field field__group');
+    fieldset.appendChild(el('legend', 'field__label', 'Stores'));
+    const all = checkRow('All stores', '');
+    all.label.classList.add('check--all');
+    const boxes = state.stores.map((store) => checkRow(store.name, store.id));
+    const list = el('div', 'checks');
+    boxes.forEach((box) => list.appendChild(box.label));
+    const error = el('p', 'field__error');
+    error.id = 'post-stores-error';
+    fieldset.append(all.label, list, error);
+
+    all.input.addEventListener('change', () => {
+      boxes.forEach((box) => { box.input.checked = all.input.checked; });
+    });
+    boxes.forEach((box) => box.input.addEventListener('change', () => {
+      all.input.checked = boxes.every((other) => other.input.checked);
+    }));
+
+    const field = { wrapper: fieldset, control: fieldset, error, describedBy: '', focusTarget: all.input };
+    setError(field, '');
+    return {
+      wrapper: fieldset,
+      field,
+      selected: () => boxes.filter((box) => box.input.checked).map((box) => box.input.value)
+    };
+  }
+
+  // "Downtown", "Downtown and Northgate", "Downtown, Northgate and Eastside"
+  function joinNames(names) {
+    if (names.length <= 1) return names.join('');
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+
+  function postedMessage(storeIds) {
+    const names = state.stores.filter((store) => storeIds.includes(store.id)).map((store) => store.name);
+    if (names.length > 1 && names.length === state.stores.length) return 'Posted to all stores.';
+    return 'Posted to ' + joinNames(names) + '.';
+  }
+
+  function newPostId(now) {
+    const base = 'post-' + now.toString(36);
+    let id = base;
+    for (let n = 2; findById(state.posts, id); n++) id = base + '-' + n;
+    return id;
+  }
+
+  function renderPostForm(person, screen) {
+    screen.appendChild(el('h1', 'screen__title', 'Post an update'));
+
+    const form = el('form', 'post-form');
+    form.noValidate = true; // Our own inline messages, not the browser's bubbles.
+
+    const title = textField('post-title', 'Title', TITLE_MAX, false);
+    const message = textField('post-message', 'Message', BODY_MAX, true);
+    const stores = storeChoice(person);
+
+    const mustReadField = el('div', 'field');
+    const mustReadLabel = el('label', 'switch');
+    const mustRead = document.createElement('input');
+    mustRead.type = 'checkbox';
+    mustRead.className = 'switch__input';
+    mustRead.setAttribute('role', 'switch');
+    mustReadLabel.append(el('span', 'switch__text', 'Must read'), mustRead);
+    mustReadField.appendChild(mustReadLabel);
+
+    const actions = el('div', 'post-form__actions');
+    const submit = el('button', 'button button--primary post-form__submit', 'Post update');
+    submit.type = 'submit';
+    const posted = el('p', 'post-form__posted');
+    posted.setAttribute('role', 'status');
+    actions.append(submit, posted);
+
+    form.append(title.wrapper, message.wrapper, stores.wrapper, mustReadField, actions);
+    screen.appendChild(form);
+
+    let lastPostAt = 0; // Per form, so a fresh form never waits.
+
+    // Starting the next post clears "Posted to …"; fixing a field clears its message.
+    const onEdit = () => {
+      posted.textContent = '';
+      if (title.control.value.trim()) setError(title, '');
+      if (message.control.value.trim()) setError(message, '');
+      if (stores.field && stores.selected().length) setError(stores.field, '');
+    };
+    form.addEventListener('input', onEdit);
+    form.addEventListener('change', onEdit); // Runs after "All stores" has updated the boxes.
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (Date.now() - lastPostAt < POST_COOLDOWN_MS) return;
+
+      const titleText = title.control.value.trim();
+      const messageText = message.control.value.trim();
+      const storeIds = stores.selected();
+
+      setError(title, titleText ? '' : 'Add a title.');
+      setError(message, messageText ? '' : 'Add a message.');
+      if (stores.field) setError(stores.field, storeIds.length ? '' : 'Pick at least one store.');
+
+      const firstProblem = !titleText ? title.control
+        : !messageText ? message.control
+          : !storeIds.length ? stores.field.focusTarget
+            : null;
+      if (firstProblem) {
+        posted.textContent = '';
+        firstProblem.focus();
+        return;
+      }
+
+      const now = Date.now();
+      lastPostAt = now;
+      state.posts.push({
+        id: newPostId(now),
+        title: titleText,
+        body: messageText,
+        mustRead: mustRead.checked,
+        storeIds,
+        authorId: person.id,
+        createdAt: new Date(now).toISOString()
+      });
+      save();
+
+      form.reset();
+      posted.textContent = postedMessage(storeIds);
+      posted.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   function postCard(post, person, isOpen) {
@@ -256,7 +432,7 @@
     const screen = document.getElementById('screen');
     screen.textContent = '';
     if (isManager) {
-      renderPlaceholder(person, screen);
+      renderPostForm(person, screen);
     } else {
       renderFeed(person, screen);
     }
