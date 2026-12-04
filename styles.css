@@ -9,10 +9,10 @@
 :root {
   --ink: #1c1f24;
   --ink-muted: #4f5761;
-  --page: #f4f5f7;
+  --page: #eef7f2; /* pale mint */
   --surface: #ffffff;
-  --line: #d5d9df;
-  --brand: #1f3a5f;
+  --line: #d3e5db;
+  --brand: #0f5c3a; /* deep green */
   --brand-ink: #ffffff;
   --focus: #1a5fb4;
   --error: #a4161a;
@@ -437,8 +437,8 @@ button.seen-row:hover {
 }
 
 .tag.tag--fyi {
-  color: #2f353c;
-  background: #e3e7ec;
+  color: #24382e;
+  background: #dcefe5;
 }
 
 .bar {
@@ -446,7 +446,7 @@ button.seen-row:hover {
   height: 8px;
   margin-top: 6px;
   overflow: hidden;
-  background: #e3e7ec;
+  background: #dcefe5;
   border-radius: 999px;
 }
 
@@ -606,8 +606,8 @@ textarea.copy-box__text {
   padding: 2px 10px;
   font-size: 0.8125rem;
   font-weight: 700;
-  color: #8a1c1c;
-  background: #fdecea;
+  color: #5a3500;
+  background: #ffc857; /* warm amber */
   border-radius: 999px;
 }
 
@@ -662,7 +662,7 @@ textarea.copy-box__text {
 }
 
 .button--primary:hover {
-  background: #2a4d7a;
+  background: #157347;
 }
 
 .button--secondary {
