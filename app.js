@@ -758,6 +758,38 @@
     renderScreen();
   }
 
+  // The first unused name: Casey Reed, Jamie Novak, … (100 pairings). If all
+  // 100 are taken, the pairings repeat with a number: "Casey Reed 2".
+  function nextHireName() {
+    const { firstNames, lastNames } = SummitSeed.newHires;
+    const taken = new Set(state.people.map((p) => p.name));
+    for (let round = 1; ; round++) {
+      for (let shift = 0; shift < lastNames.length; shift++) {
+        for (let i = 0; i < firstNames.length; i++) {
+          const name = firstNames[i] + ' ' + lastNames[(i + shift) % lastNames.length] +
+            (round > 1 ? ' ' + round : '');
+          if (!taken.has(name)) return name;
+        }
+      }
+    }
+  }
+
+  function addNewHire() {
+    const name = nextHireName();
+    const storeId = SummitSeed.newHires.storeId;
+    state.people.push({
+      id: 'hire-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      name,
+      role: 'associate',
+      storeId,
+      addedAt: new Date().toISOString()
+    });
+    save();
+    // Redraw "Who's seen it" if a manager is on it. The post form is left alone.
+    if (managerUi) showManagerView();
+    showNotice('Added ' + name + ' to ' + storeName(storeId) + '.');
+  }
+
   function showNotice(text) {
     const notice = document.getElementById('demo-notice');
     notice.textContent = text;
@@ -787,4 +819,6 @@
     render();
     showNotice('Demo data restored.');
   });
+
+  document.getElementById('add-hire').addEventListener('click', addNewHire);
 })();

@@ -10,6 +10,14 @@ const SummitSeed = (() => {
 
   const ALL_STORES = ['downtown', 'northgate', 'eastside', 'lakeside', 'harbor'];
 
+  // "Add a new hire" (demo control): new associates join Downtown. Names are
+  // paired from these lists, starting with Casey Reed. None match current staff.
+  const newHires = {
+    storeId: 'downtown',
+    firstNames: ['Casey', 'Jamie', 'Avery', 'Riley', 'Parker', 'Quinn', 'Reese', 'Logan', 'Sydney', 'Emerson'],
+    lastNames: ['Reed', 'Novak', 'Stone', 'Santos', 'Hayes', 'Bailey', 'Carter', 'Price', 'Wolfe', 'Hall']
+  };
+
   // A local time `daysAgo` calendar days before `now`, at hour:minute.
   function at(now, daysAgo, hour, minute) {
     return new Date(
@@ -126,5 +134,5 @@ const SummitSeed = (() => {
     return { stores, people, posts, confirmations };
   }
 
-  return { build, personaIds, defaultPersonaId };
+  return { build, personaIds, defaultPersonaId, newHires };
 })();
